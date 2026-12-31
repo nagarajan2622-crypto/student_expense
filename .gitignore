@@ -5,3 +5,6 @@ __pycache__/
 expense_tracker.db
 instance/
 .vscode/
+check_columns.py
+original_app.py
+patch_app.py
