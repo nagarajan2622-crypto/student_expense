@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Monthly Reports | Student Expense Tracker{% endblock %}
+{% block page_title %}Monthly Reports &amp; History{% endblock %}
+{% block page_subtitle %}Filter expenses, review category totals, and export CSV reports{% endblock %}
+
+{% block content %}
+<!-- Filter Card -->
+<div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-body p-4">
+        <form method="GET" action="{{ url_for('reports') }}" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label for="monthFilter" class="form-label small fw-medium">Month</label>
+                <select id="monthFilter" name="month" class="form-select">
+                    <option value="all" {% if month_filter == 'all' %}selected{% endif %}>All Months</option>
+                    {% for m in available_months %}
+                        <option value="{{ m }}" {% if month_filter == m %}selected{% endif %}>{{ m|month_label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label for="categoryFilter" class="form-label small fw-medium">Category</label>
+                <select id="categoryFilter" name="category" class="form-select">
+                    <option value="all" {% if category_filter == 'all' %}selected{% endif %}>All Categories</option>
+                    {% for cat in categories %}
+                        <option value="{{ cat }}" {% if category_filter == cat %}selected{% endif %}>{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label for="searchFilter" class="form-label small fw-medium">Search Title</label>
+                <input type="text" id="searchFilter" name="q" value="{{ search_query }}" class="form-control" placeholder="e.g. Textbook, Rent">
+            </div>
+
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-grow-1 fw-medium">
+                    <i class="bi bi-funnel me-1"></i> Filter
+                </button>
+                <a href="{{ url_for('export_csv', month=month_filter, category=category_filter, q=search_query) }}" class="btn btn-success fw-medium" title="Export filtered report to CSV">
+                    <i class="bi bi-download me-1"></i> CSV
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="row g-3 g-md-4 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-body p-4">
+                <div class="text-muted small fw-medium mb-1">Total Filtered Spending</div>
+                <div class="h3 fw-bold text-dark mb-0">{{ total_spent|currency }}</div>
+                <div class="xsmall text-muted mt-1">
+                    {% if month_filter == 'all' %}All recorded months{% else %}{{ month_filter|month_label }}{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-body p-4">
+                <div class="text-muted small fw-medium mb-1">Transactions</div>
+                <div class="h3 fw-bold text-dark mb-0">{{ tx_count }}</div>
+                <div class="xsmall text-muted mt-1">Avg {{ avg_tx|currency }} per transaction</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-body p-4">
+                <div class="text-muted small fw-medium mb-1">Top Category</div>
+                <div class="h4 fw-bold text-primary mb-0">{{ top_category }}</div>
+                <div class="xsmall text-muted mt-1">Highest spending area</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-body p-4">
+                <div class="text-muted small fw-medium mb-1">Monthly Budget Status</div>
+                {% if budget_status and budget_status.has_budget %}
+                    <div class="h4 fw-bold mb-0 {% if budget_status.remaining_budget < 0 %}text-danger{% else %}text-success{% endif %}">
+                        {{ budget_status.remaining_budget|currency }} left
+                    </div>
+                    <div class="xsmall text-muted mt-1">Out of {{ budget_status.budget_amount|currency }} ({{ budget_status.percentage }}% used)</div>
+                {% elif month_filter == 'all' %}
+                    <div class="h5 fw-semibold text-muted mb-0">Select a Month</div>
+                    <div class="xsmall text-muted mt-1">Budgets are tracked monthly</div>
+                {% else %}
+                    <div class="h5 fw-semibold text-muted mb-0">No Budget Set</div>
+                    <div class="xsmall text-muted mt-1"><a href="{{ url_for('dashboard', month=month_filter) }}#budget-section">Set budget on dashboard</a></div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Category Breakdown & Full Transaction History -->
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white border-bottom py-3 px-4">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-list-check text-primary me-2"></i>Expenses by Category</h2>
+            </div>
+            <div class="card-body p-4">
+                {% if category_totals %}
+                    <div class="d-flex flex-column gap-3">
+                        {% for item in category_totals %}
+                            <div>
+                                <div class="d-flex justify-content-between small mb-1">
+                                    <span class="fw-medium">{{ item.category }} <span class="text-muted">({{ item.count }})</span></span>
+                                    <span class="fw-semibold">{{ item.total|currency }}</span>
+                                </div>
+                                <div class="progress" style="height: 8px;">
+                                    <div class="progress-bar" style="width: {{ item.share }}%; background-color: {{ item.color }};"></div>
+                                </div>
+                                <div class="xsmall text-muted text-end mt-1">{{ item.share }}% of filtered total</div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted small mb-0 text-center py-4">No category breakdown available for this filter.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-table text-primary me-2"></i>Transaction History</h2>
+                <span class="badge bg-light text-dark border">{{ tx_count }} records</span>
+            </div>
+            <div class="card-body p-0">
+                {% if transactions %}
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light small text-muted">
+                                <tr>
+                                    <th class="ps-4">Title</th>
+                                    <th>Category</th>
+                                    <th>Date</th>
+                                    <th class="text-end">Amount</th>
+                                    <th class="text-end pe-4">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for tx in transactions %}
+                                    <tr>
+                                        <td class="ps-4 fw-medium text-dark">{{ tx.title }}</td>
+                                        <td>
+                                            <span class="badge rounded-pill category-badge" style="background-color: {{ category_colors.get(tx.category, '#64748b') }}1a; color: {{ category_colors.get(tx.category, '#64748b') }};">
+                                                {{ tx.category }}
+                                            </span>
+                                        </td>
+                                        <td class="small text-muted">{{ tx.expense_date }}</td>
+                                        <td class="text-end fw-semibold">{{ tx.amount|currency }}</td>
+                                        <td class="text-end pe-4 text-nowrap">
+                                            <a href="{{ url_for('edit_expense', expense_id=tx.id, next=request.full_path) }}" class="btn btn-sm btn-outline-secondary me-1" title="Edit">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                            <button type="button" class="btn btn-sm btn-outline-danger confirm-delete-btn"
+                                                    data-action="{{ url_for('delete_expense', expense_id=tx.id) }}"
+                                                    data-message="Delete expense '{{ tx.title }}' ({{ tx.amount|currency }})?"
+                                                    data-next="{{ request.full_path }}"
+                                                    title="Delete">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-5 px-3">
+                        <i class="bi bi-search fs-1 text-muted opacity-50 d-block mb-2"></i>
+                        <h3 class="h6 fw-semibold">No Matching Transactions</h3>
+                        <p class="text-muted small mb-3">Try changing the month, category, or search term, or add a new expense.</p>
+                        <a href="{{ url_for('add_expense') }}" class="btn btn-primary btn-sm">Add Expense</a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
